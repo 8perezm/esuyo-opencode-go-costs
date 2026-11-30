@@ -9,9 +9,10 @@ plus the live price fetch.
 `MODELS` starts empty and is filled on every load by `refreshFromSource()`:
 
 - Tries in order: models endpoint (`/inference/go/v1/models`, CORS enabled) →
-  Jina text-proxy mirror of that endpoint → official Markdown (`go.md`) →
-  docs HTML → text-proxy mirrors. The endpoint is the current source of truth;
-  the docs parsers are fallbacks.
+  Jina text-proxy mirror of that endpoint. The proxy's "Title / URL Source /
+  Markdown Content" envelope (optionally a fenced code block) is unwrapped
+  before parsing. The docs pricing tables are gone, so the old Markdown/HTML
+  parsers were removed.
 - Models parsing (`parseSourceModels`): `data[]` rows; `name` is the display
   name, `cost.text.input.price` / `.input.cache.read` / `.output.price` are the
   per-1M prices, and `go.monthly_usage.go` / `"go-plus"` / `"go-teams"` are the
@@ -20,16 +21,9 @@ plus the live price fetch.
   expand into extra `(Peak)` rows alongside the `(Off-Peak)` base row; a
   scheduled date multiplier is applied once its date arrives, and tagged on the
   base row before then.
-- Markdown parsing (`parseSourceMarkdown`): every pipe-table with
-  Input + Monthly-limit columns. Order is Go, Go Plus, Go Teams.
-- HTML parsing (`parseSourceHtml`): prefers
-  `[data-plan-panel="go|go-plus|go-teams"]` panels (legacy `[slot]` supported);
-  falls back to smallest-total = Go, middle = Teams, largest = Go Plus.
 - `mergePlanRows()` joins plans by model name. Prices are identical across
   plans — only `limit` (Go $10), `limitPlus` (Go Plus $40), `limitTeams`
   (Go Teams $20/member) differ. A missing plan row falls back to the Go limit.
-- Cell rules (docs fallbacks): `Free` → 0, `~~old~~ new` → last price wins,
-  `Unlimited` limit → `null`, `limited time` tag derived from the limit cell.
 - Successful fetches cache `{ go, plus, teams }` for 1 hour (`go-live-v3`);
   next load paints from cache, then revalidates. New API rows appear
   automatically. Total failure keeps cached prices (with reason) or shows an
@@ -74,7 +68,7 @@ Inputs: total project tokens `T` (millions), hit rate `h`, output share `p`.
   `ensureVisibleSort()` falls back to Max tokens / sub so the indicator stays
   visible.
 - Feed badge (`#feedBadge`, `setFeed()`): green `live · all plans`, amber
-  `live · partial` / `cached — checking…` / `stale — refresh failed`, blue
+  `cached — checking…` / `stale — refresh failed`, blue
   pulsing `checking…`, red `source parse failed`. Hover for details.
 - Persistence (`go-prefs-v11` in localStorage): plan, search, tokens, hit rate,
   output %, free-models toggle, column visibility, sort column/direction.

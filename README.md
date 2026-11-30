@@ -9,8 +9,8 @@ all plans — only the monthly allowance differs.
 Live page: single self-contained `index.html` (no build step). It fetches the
 latest Go / Go Plus / Go Teams prices and allowances from the
 [OpenCode Go models endpoint](https://opencode.ai/inference/go/v1/models) on
-every load, caches for an hour, and renders the comparison. The docs page,
-Markdown, and text proxies remain as fallbacks.
+every load, caches for an hour, and renders the comparison. A text proxy is
+used as a fallback when cross-site requests are blocked.
 
 - Plan radio switches all allowance-derived columns.
 - Optional **Project tokens** workload reveals the blue-tinted cost columns.

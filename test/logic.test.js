@@ -20,14 +20,10 @@ test("fmtTokens() formatting", () => {
   assert.equal(page.fmtTokens(Infinity), "∞");
 });
 
-test("isFree(), parsePrice() and parseLimit()", () => {
+test("isFree() detects zero-price rows", () => {
   const { page } = loadPage();
   assert.equal(page.isFree({ input: 0, cached: 0 }), true);
   assert.equal(page.isFree({ input: 1, cached: 0 }), false);
-  assert.equal(page.parsePrice("Free"), 0);
-  assert.equal(page.parsePrice("~~$4.00~~ $2.00"), 2);
-  assert.equal(page.parseLimit("Unlimited"), null);
-  assert.equal(page.parseLimit("$60"), 60);
 });
 
 test("currentParams() splits a 100M workload at 97% hit / 0.8% output", () => {

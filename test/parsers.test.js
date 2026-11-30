@@ -7,8 +7,7 @@ const { loadPage } = require("./harness");
 
 const read = (name) => fs.readFileSync(path.join(__dirname, "fixtures", name), "utf8");
 const MODELS_JSON = read("models.json");
-const MD = read("go.md");
-const HTML = read("plans.html");
+const PROXY_ENVELOPE = "Title: \n\nURL Source: https://opencode.ai/inference/go/v1/models\n\nMarkdown Content:\n";
 
 test("parseSourceModels parses every plan, free rows and multiplier variants", () => {
   const { page } = loadPage();
@@ -30,6 +29,26 @@ test("parseSourceModels parses every plan, free rows and multiplier variants", (
   assert.equal(off.note, "1.5× from 2030-01-01", "scheduled change is noted (fixed clock)");
 });
 
+test("parseSourceModels unwraps the text-proxy envelope", () => {
+  const { page } = loadPage();
+  const expected = page.parseSourceModels(MODELS_JSON);
+  for (const text of [
+    PROXY_ENVELOPE + MODELS_JSON,
+    PROXY_ENVELOPE + "```json\n" + MODELS_JSON + "\n```",
+  ]) {
+    const r = page.parseSourceModels(text);
+    assert.equal(r.go.length, expected.go.length);
+    assert.deepEqual(r.go.map((x) => x.model), expected.go.map((x) => x.model));
+    assert.equal(r.go[0].input, expected.go[0].input);
+  }
+});
+
+test("parseSourceModels rejects non-JSON responses", () => {
+  const { page } = loadPage();
+  assert.throws(() => page.parseSourceModels(PROXY_ENVELOPE + "not json"), /did not return JSON/);
+  assert.throws(() => page.parseSourceModels("{}"), /models list not found/);
+});
+
 test("mergePlanRows falls back to Go when a plan omits a model", () => {
   const { page } = loadPage();
   const r = page.parseSourceModels(MODELS_JSON);
@@ -43,36 +62,6 @@ test("mergePlanRows falls back to Go when a plan omits a model", () => {
   assert.equal(normal.limitTeams, 90);
 });
 
-test("parseSourceMarkdown reads all three tables and price formats", () => {
-  const { page } = loadPage();
-  const r = page.parseSourceMarkdown(MD);
-  assert.equal(r.go.length, 10);
-  assert.equal(r.plus.length, 10);
-  assert.equal(r.teams.length, 10);
-  // Rows come from the vm realm, so compare fields rather than prototypes.
-  assert.equal(r.go[0].model, "Alpha");
-  assert.equal(r.go[0].input, 1);
-  assert.equal(r.go[0].output, 2);
-  assert.equal(r.go[0].cached, 0.1);
-  assert.equal(r.go[0].limit, 60);
-  assert.equal(r.go.find((x) => x.model === "Free Model").limit, null, "Unlimited -> null");
-  assert.equal(r.go.find((x) => x.model === "Discount Model").input, 2, "struck-through price uses the current one");
-  assert.equal(r.plus[0].limit, 180);
-  assert.equal(r.teams[0].limit, 90);
-});
-
-test("parseSourceHtml picks the Go / Go Plus / Go Teams panels", () => {
-  const { page } = loadPage();
-  const r = page.parseSourceHtml(HTML);
-  assert.equal(r.go.length, 10);
-  assert.equal(r.plus.length, 10);
-  assert.equal(r.teams.length, 10);
-  assert.equal(r.go[0].limit, 60);
-  assert.equal(r.plus[0].limit, 180);
-  assert.equal(r.teams[0].limit, 90);
-  assert.equal(r.go.find((x) => x.model === "Free Model").limit, null);
-});
-
 test("refreshFromSource falls back to the text-proxy when the direct endpoint fails", async () => {
   const seen = [];
   const { page, sandbox } = loadPage({
@@ -81,7 +70,9 @@ test("refreshFromSource falls back to the text-proxy when the direct endpoint fa
       if (url.includes("inference/go/v1/models") && !url.includes("r.jina.ai")) {
         throw new Error("CORS blocked");
       }
-      return { ok: true, status: 200, text: async () => MODELS_JSON };
+      // The Jina proxy wraps the JSON in an envelope; the parser must cope.
+      const body = url.includes("r.jina.ai") ? PROXY_ENVELOPE + "```json\n" + MODELS_JSON + "\n```" : MODELS_JSON;
+      return { ok: true, status: 200, text: async () => body };
     },
   });
   await page.refreshFromSource();
@@ -107,5 +98,21 @@ test("refreshFromSource shows an error when every source fails with no cache", a
   await page.refreshFromSource();
   assert.equal(page.MODELS.length, 0);
   assert.equal(sandbox.document.getElementById("feedBadge").dataset.state, "err");
-  assert.match(sandbox.document.getElementById("body").innerHTML, /Could not load live prices/);
+  const rows = sandbox.document.getElementById("body").children;
+  assert.equal(rows.length, 1);
+  const cell = rows[0].children[0];
+  assert.match(cell.textContent, /Could not load live prices/);
+  assert.equal(cell.colSpan, 14);
+  assert.equal(cell.className, "loading");
+  assert.equal(cell.children.length, 1);
+  assert.equal(cell.children[0].textContent, "Retry");
+});
+
+test("showError treats the message as text, never markup", () => {
+  const { page, sandbox } = loadPage();
+  const msg = '<img src=x onerror="alert(1)">';
+  page.showError(msg);
+  const cell = sandbox.document.getElementById("body").children[0].children[0];
+  assert.equal(cell.textContent, "Could not load live prices (" + msg + "). Retry");
+  assert.equal(cell.children.length, 1, "only the Retry button was created");
 });

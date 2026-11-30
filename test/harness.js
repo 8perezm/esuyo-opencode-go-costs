@@ -21,77 +21,8 @@ class FixedDate extends Date {
   static now() { return FIXED_NOW; }
 }
 
-function decode(s) {
-  return String(s)
-    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
-}
-
-// Minimal DOMParser double: enough for parseSourceHtml() to walk
-// [data-plan-panel] / [slot] panels, tables, rows and cells. It only needs to
-// understand the well-formed fixture in test/fixtures/plans.html.
-function makeDomParser() {
-  class El {
-    constructor(tag, attrs = {}) {
-      this.tag = String(tag).toLowerCase();
-      this.attrs = attrs;
-      this.children = [];
-    }
-    get textContent() {
-      return this.children.map((c) => (typeof c === "string" ? c : c.textContent)).join("");
-    }
-    _matches(sel) {
-      let m = /^\[data-plan-panel="([^"]+)"\]$/.exec(sel);
-      if (m) return this.attrs["data-plan-panel"] === m[1];
-      m = /^\[slot="([^"]+)"\]$/.exec(sel);
-      if (m) return this.attrs.slot === m[1];
-      return this.tag === sel.toLowerCase();
-    }
-    _all(sel, out) {
-      for (const c of this.children) {
-        if (typeof c === "string") continue;
-        if (c._matches(sel)) out.push(c);
-        c._all(sel, out);
-      }
-      return out;
-    }
-    querySelectorAll(sel) { return this._all(sel, []); }
-    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
-  }
-
-  function parseHtml(html) {
-    const root = new El("root");
-    const stack = [root];
-    const re = /<(\/?)([a-zA-Z][\w-]*)((?:\s+[^<>]*?)?)\s*(\/?)>|([^<]+)/g;
-    let m;
-    while ((m = re.exec(String(html)))) {
-      if (m[5] !== undefined) {
-        if (decode(m[5])) stack[stack.length - 1].children.push(decode(m[5]));
-        continue;
-      }
-      const closing = m[1] === "/";
-      const tag = m[2].toLowerCase();
-      if (closing) {
-        if (stack.length > 1) stack.pop();
-        continue;
-      }
-      const attrs = {};
-      const ar = /([\w-]+)\s*=\s*"([^"]*)"/g;
-      let a;
-      while ((a = ar.exec(m[3] || ""))) attrs[a[1]] = a[2];
-      const el = new El(tag, attrs);
-      stack[stack.length - 1].children.push(el);
-      if (m[4] !== "/") stack.push(el);
-    }
-    return root;
-  }
-
-  return class DOMParser {
-    parseFromString(text) { return parseHtml(text); }
-  };
-}
-
 function fakeElement(tag = "div") {
+  let ownText = "";
   return {
     tag,
     style: {},
@@ -101,7 +32,11 @@ function fakeElement(tag = "div") {
     checked: false,
     disabled: false,
     innerHTML: "",
-    textContent: "",
+    // Real DOM clears child nodes when textContent is assigned.
+    get textContent() {
+      return ownText + this.children.map((c) => (typeof c === "string" ? c : c.textContent)).join("");
+    },
+    set textContent(v) { this.children = []; ownText = String(v); },
     title: "",
     firstChild: { textContent: "" },
     children: [],
@@ -154,8 +89,7 @@ const EXPOSED = [
   "hiddenColIndexes", "applyColVisibility", "ensureVisibleSort", "updatePlanHeaders",
   "render", "buildColChooser", "applyProjectVisibility", "restorePrefs", "boot",
   "currentParams", "esc", "money", "fmtTokens", "isFree", "activeLimit", "activePrice",
-  "planOf", "parsePrice", "parseLimit", "cleanModelName", "rowsFromCells",
-  "parseSourceMarkdown", "parseSourceHtml", "parseSourceModels", "mergePlanRows",
+  "planOf", "cleanModelName", "parseSourceModels", "mergePlanRows",
   "readLive", "refreshFromSource", "showError", "applyLiveData", "setFeed",
   "setSrcStatus", "ageText", "sortTbody", "paintSort",
 ].join(", ");
@@ -185,7 +119,6 @@ function loadPage({ storage = {}, fetchImpl = async () => { throw new Error("off
     document: makeDocument(),
     fetch: fetchImpl,
     Date: FixedDate,
-    DOMParser: makeDomParser(),
     setTimeout,
     clearTimeout,
   };

@@ -4,8 +4,8 @@
 
 There is no price list to edit. New models, price changes, and allowance
 changes in the source endpoint flow in automatically. Only touch the parser if
-the source changes shape (e.g. a new price field in `parseSourceModels`, or
-renamed columns in `rowsFromCells`).
+the source changes shape (e.g. a new price field in `parseSourceModels`, or a
+different proxy envelope).
 
 ## Add a column
 

@@ -14,9 +14,9 @@ from the page.
 - `test/prefs.test.js` — fresh defaults, v10 → v11 migration, legacy sort-index
   shifts, column visibility, hidden-sort fallback.
 - `test/logic.test.js` — formatting helpers, workload math, plan limits.
-- `test/parsers.test.js` — the three source parsers and `mergePlanRows` against
-  the fixtures in `test/fixtures/`, plus `refreshFromSource` success/fallback/
-  failure paths with stubbed `fetch`.
+- `test/parsers.test.js` — the models-endpoint parser (including the text-proxy
+  envelope) and `mergePlanRows` against the fixture in `test/fixtures/`, plus
+  `refreshFromSource` success/fallback/failure paths with stubbed `fetch`.
 - `test/smoke-source.test.js` — skipped by default; opt in with
   `RUN_LIVE=1 npm test` (macOS/Linux) or `$env:RUN_LIVE="1"; npm test`
   (PowerShell) to also check the live models endpoint.
